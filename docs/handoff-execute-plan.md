@@ -1,7 +1,7 @@
 # Handoff: Execute Nines implementation plan
 
 **Date:** 2026-08-08  
-**Workspace:** `/Users/krish/git/kkrishguptaa/nines`  
+**Workspace:** `nines (repo root)`  
 **Branch:** `cursor/skills-prd-and-plan` (tracks `origin/cursor/skills-prd-and-plan`)  
 **Base:** `main`  
 **Focus for next session:** Execute `docs/plan/01.md` task-by-task (implementation). Do not re-plan unless the plan is wrong against the PRD.
@@ -12,8 +12,8 @@
 
 - Product framing and architecture written: `docs/spec.md`, `docs/system-design.md` (on `main` as `09ba7bd`).
 - Matt Pocock skills + Impeccable installed; agent config wired (`AGENTS.md`, `docs/agents/*`).
-- PRD synthesized via `to-spec` and published: `docs/prd.md` + GitHub [#1](https://github.com/kkrishguptaa/nines/issues/1).
-- Tracer-bullet issues via `to-tickets`: [#2](https://github.com/kkrishguptaa/nines/issues/2)–[#7](https://github.com/kkrishguptaa/nines/issues/7) with `Blocked by` edges and native GitHub dependencies where available. All labeled `ready-for-agent`.
+- PRD synthesized via `to-spec` and published: `docs/prd.md` + GitHub [#1](https://github.com/ikrishg/nines/issues/1).
+- Tracer-bullet issues via `to-tickets`: [#2](https://github.com/ikrishg/nines/issues/2)–[#7](https://github.com/ikrishg/nines/issues/7) with `Blocked by` edges and native GitHub dependencies where available. All labeled `ready-for-agent`.
 - Implementation plan written: **`docs/plan/01.md`** (user-requested path; supersedes default `docs/superpowers/plans/...`).
 - Skills/PRD/plan committed and pushed: `8bbb849` on `cursor/skills-prd-and-plan`.
 
@@ -39,8 +39,8 @@
 | Artifact | Location |
 |---|---|
 | Implementation plan | `docs/plan/01.md` |
-| PRD | `docs/prd.md`, https://github.com/kkrishguptaa/nines/issues/1 |
-| Tickets | https://github.com/kkrishguptaa/nines/issues/2 … `/7` |
+| PRD | `docs/prd.md`, https://github.com/ikrishg/nines/issues/1 |
+| Tickets | https://github.com/ikrishg/nines/issues/2 … `/7` |
 | Product spec | `docs/spec.md` |
 | Architecture notes | `docs/system-design.md` |
 | Issue tracker config | `docs/agents/issue-tracker.md` |

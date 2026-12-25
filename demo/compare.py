@@ -36,6 +36,14 @@ def compare(
         meta = synth(task)
         if meta is not None and not canary_rejects(meta):
             meta = None
+        if meta is not None:
+            # Judge both sides with the same checker, not two separate ones.
+            shared = meta
+
+            def _shared_synth(t: Task, *, regenerate: bool = False, **kw: Any):
+                return synth(t, regenerate=True, **kw) if regenerate else shared
+
+            ports["synthesizer"] = _shared_synth
 
     ss_passes = 0
     ss_attempts: list[Attempt] = []

@@ -32,6 +32,7 @@ class VerifierMeta:
     source_code: str | None
     rubric: str | None
     canary_passed: bool
+    cost_usd: float = 0.0
 
 
 @dataclass
@@ -51,3 +52,5 @@ class Receipt:
     detail: str | None = None
     checker_validated: bool = False
     canary_detail: str | None = None
+    # z behind wilson_low/high; above 1.96 when the bound was tested repeatedly.
+    wilson_z: float = 1.96

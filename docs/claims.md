@@ -13,6 +13,7 @@ Only claims that map to real code. Mocks in `tests/fakes.py` and the demo `_Echo
 | Diverse fan-out (model × effort × framing) | `nines/solver/diverse.py` |
 | Checker gates every candidate (output only) | `nines/verifier/execute.py` |
 | Wilson lower bound gates `target_met` | `nines/stats/wilson.py` |
+| Repeated checks share one error rate | `nines/stats/sequential.py` |
 | Escalation until target or budget | `nines/run.py` |
 | Zero passes ⇒ no silent best-guess | `nines/run.py` (`best_output is None`) |
 | Bare `run` defaults to Anthropic when key set | `nines/run.py` |

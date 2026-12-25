@@ -1,5 +1,7 @@
 """Helpers injected into synthesized checkers (avoid embedding ``` literals)."""
 
+import re
+
 # Built with chr() so this file and injected sources never contain fence runs.
 FENCE = chr(96) * 3
 
@@ -26,3 +28,19 @@ def wrap_checker_source(source: str) -> str:
     if "def _nines_strip_fences" in src:
         return src
     return CHECKER_PREAMBLE + "\n" + src
+
+
+_FENCED = re.compile(rf"^{FENCE}[^\n]*\n(.*?)(?:^{FENCE}\s*$|\Z)", re.M | re.S)
+_CODE_START = re.compile(
+    r"^(?:import [\w., ]+$|from \S+ import |def |class |@|[A-Za-z_]\w* = )", re.M
+)
+
+
+def extract_checker_source(text: str) -> str | None:
+    """Pull the checker out of a model reply, with its imports and helpers."""
+    blocks = [m.group(1) for m in _FENCED.finditer(text)]
+    code = next((block for block in blocks if "def check" in block), text)
+    if "def check" not in code:
+        return None
+    start = _CODE_START.search(code)
+    return wrap_checker_source(code[start.start() if start else 0 :])

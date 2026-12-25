@@ -5,10 +5,14 @@ description = "Reliability compiler: declare a target, get a Wilson-gated receip
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
-dependencies = ["anthropic", "hypothesis", "httpx", "rich"]
+dependencies = ["anthropic", "hypothesis", "rich"]
+
+[project.urls]
+Repository = "https://github.com/ikrishg/nines"
+Issues = "https://github.com/ikrishg/nines/issues"
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio"]
+dev = ["pytest"]
 
 [build-system]
 requires = ["hatchling"]

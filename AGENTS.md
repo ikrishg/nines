@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-GitHub Issues for `kkrishguptaa/nines` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+GitHub Issues for `ikrishg/nines` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
