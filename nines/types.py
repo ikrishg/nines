@@ -52,5 +52,6 @@ class Receipt:
     detail: str | None = None
     checker_validated: bool = False
     canary_detail: str | None = None
-    # z behind wilson_low/high; above 1.96 when the bound was tested repeatedly.
-    wilson_z: float = 1.96
+    # What target_met compares with target. wilson_low/high describe the same
+    # record as if it had been looked at once, so they are narrower.
+    lower_bound: float | None = None

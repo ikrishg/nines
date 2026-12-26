@@ -34,7 +34,7 @@ def test_degenerate_checker_fails_canary_and_short_circuits():
 def test_ok_checker_sets_checker_validated_true():
     receipt = run(
         Task(prompt="implement add(a,b)"),
-        target=0.55,
+        target=0.4,
         budget=Budget(max_cost_usd=1.0, max_attempts=5),
         synthesizer=FakeSynthesizer.ok_checker(),
         solver=FakeSolver(always_pass=True),

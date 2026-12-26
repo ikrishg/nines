@@ -7,7 +7,7 @@ import pytest
 from nines import Budget, Task, run
 from nines.solver.anthropic_llm import AnthropicSolver, AnthropicSynthesizer
 from nines.types import VerifierMeta
-from nines.verifier.canary import canary_ok, known_good_for_task
+from nines.verifier.canary import canary_ok, known_bad_for_task, known_good_for_task
 from nines.verifier.execute import check_output
 from nines.verifier.preamble import extract_checker_source
 from nines.verifier.synthesize import _looks_subjective
@@ -70,7 +70,7 @@ def test_subjective_markers_match_whole_words():
 
 def test_checker_cost_is_on_the_receipt():
     m = meta(CHECK, cost_usd=0.5)
-    r = run(Task(prompt="x"), target=0.5, budget=Budget(5.0, 4), parallel=False,
+    r = run(Task(prompt="x"), target=0.3, budget=Budget(5.0, 4), parallel=False,
             synthesizer=lambda t, **k: m,
             solver=FakeSolver(always_pass=True, cost_usd=0.1))
     assert r.total_cost_usd == pytest.approx(0.9)
@@ -103,3 +103,38 @@ def test_live_adapters_send_effort_and_count_cost():
 def test_unknown_model_is_an_error_not_silently_sonnet():
     with pytest.raises(ValueError, match="gpt"):
         AnthropicSolver(FakeClient(""))(Task(prompt="x"), {"model": "gpt"})
+
+
+def test_extract_handles_future_imports_and_trailing_comments():
+    reply = (
+        "Checker\nfrom __future__ import annotations\n"
+        "import re  # match the format\nWORD: str = 'PASS'\n\n"
+        "def check(output: str) -> bool:\n    return bool(re.match(WORD, output))\n"
+    )
+    m = meta(extract_checker_source(reply))
+    assert canary_ok(m, Task(prompt="x"))[0] and check_output(m, "PASS")
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Implement `parse_money` to convert dollar amounts to cents",
+        "Write parse_money for a checkout",
+        "Write a function clamp for numbers",
+        "Implement `add` for integers",
+    ],
+)
+def test_tailored_canary_without_a_signature(prompt):
+    assert known_bad_for_task(Task(prompt=prompt)).startswith("def ")
+
+
+def test_ordinary_words_are_not_function_names():
+    for prompt in ("Split each chunk of text", "add a header to the file"):
+        assert not known_bad_for_task(Task(prompt=prompt)).startswith("def ")
+
+
+def test_checker_cost_survives_a_failed_synthesis():
+    synth = AnthropicSynthesizer(FakeClient("UNSUPPORTED"))
+    r = run(Task(prompt="x"), target=0.5, budget=Budget(5.0, 8),
+            synthesizer=synth, solver=FakeSolver())
+    assert r.verifiable is False and r.total_cost_usd == pytest.approx(0.012)

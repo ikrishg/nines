@@ -9,8 +9,13 @@ KNOWN_BAD = "__NINES_CANARY_BAD__"
 
 
 def _asks_for(prompt: str, name: str) -> bool:
-    """True iff the prompt names the function ``name(...)`` itself."""
-    return re.search(rf"\b{name}\s*\(", prompt) is not None
+    """True iff the prompt asks for a function called exactly ``name``."""
+    if "_" in name:  # not an ordinary word, so any mention is the function
+        return re.search(rf"\b{name}\b", prompt) is not None
+    return (
+        re.search(rf"\b{name}\s*\(|`{name}`|\b(function|def|called|named) {name}\b", prompt)
+        is not None
+    )
 
 
 def _mentions(prompt: str, *words: str) -> bool:

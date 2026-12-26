@@ -6,7 +6,7 @@ from demo.rich_ui import DemoLive
 
 
 def test_compare_with_rich_callback_smoke():
-    live = DemoLive(target=0.55)
+    live = DemoLive(target=0.4)
     live.on_attempt(
         "single_shot",
         Attempt(
@@ -32,7 +32,7 @@ def test_compare_with_rich_callback_smoke():
     result = compare(
         Task(prompt="add"),
         trials=6,
-        target=0.55,
+        target=0.4,
         single_shot=FakeSolver(pass_indices={0, 1}),
         nines_ports={
             "synthesizer": FakeSynthesizer.ok_checker(),

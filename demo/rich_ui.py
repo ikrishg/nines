@@ -73,6 +73,7 @@ class DemoLive:
         self.set_canary(ni.checker_validated, ni.canary_detail)
         if self._live is not None:
             self._live.update(self._render())
+        bound = "n/a" if ni.lower_bound is None else f"{ni.lower_bound:.2f}"
         best = (ni.best_output or "")[:200].replace("\n", "\\n")
         wilson = (
             f"[{ni.wilson_low:.2f}, {ni.wilson_high:.2f}]"
@@ -84,7 +85,7 @@ class DemoLive:
                 f"[bold]target_met[/]={ni.target_met}  "
                 f"checker_validated={ni.checker_validated}\n"
                 f"nines attempts={ni.trials} passes={ni.passes} "
-                f"Wilson {wilson} cost=${ni.total_cost_usd:.4f}\n"
+                f"lower bound {bound} Wilson {wilson} cost=${ni.total_cost_usd:.4f}\n"
                 f"by model: {format_config_line(ni)}\n"
                 f"{format_failure_summary(ni)}\n"
                 f"single-shot={ss.passes}/{ss.trials} "

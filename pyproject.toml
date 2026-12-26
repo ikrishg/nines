@@ -1,11 +1,11 @@
 [project]
 name = "nines"
 version = "0.1.0"
-description = "Reliability compiler: declare a target, get a Wilson-gated receipt"
+description = "Reliability compiler: declare a target, get a receipt or an honest refusal"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
-dependencies = ["anthropic", "hypothesis", "rich"]
+dependencies = ["anthropic>=0.77", "hypothesis", "rich"]
 
 [project.urls]
 Repository = "https://github.com/ikrishg/nines"

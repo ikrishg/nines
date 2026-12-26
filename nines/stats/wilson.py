@@ -17,23 +17,3 @@ def wilson_interval(
     low = (center - margin) / denom
     high = (center + margin) / denom
     return (max(0.0, low), min(1.0, high))
-
-
-def target_met(passes: int, trials: int, target: float, z: float = 1.96) -> bool:
-    """True iff Wilson lower bound ≥ target."""
-    if trials <= 0 or passes <= 0:
-        return False
-    low, _ = wilson_interval(passes, trials, z=z)
-    return low >= target
-
-
-def max_achievable_lower_bound(
-    max_attempts: int | None, z: float = 1.96
-) -> float:
-    """Best possible Wilson lower bound if every attempt passes."""
-    if max_attempts is None:
-        return 1.0
-    if max_attempts <= 0:
-        return 0.0
-    low, _ = wilson_interval(max_attempts, max_attempts, z=z)
-    return low

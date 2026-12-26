@@ -1,4 +1,7 @@
+import pytest
+
 from nines import Budget, Task
+from nines.types import VerifierMeta
 from tests.fakes import FakeSolver, FakeSynthesizer
 from demo.compare import compare
 
@@ -24,3 +27,39 @@ def test_compare_returns_both_paths():
     assert result["single_shot_passes"] == 1
     assert result["single_shot_trials"] == 6
     assert result["single_shot"].verifiable is True
+
+
+ALWAYS_TRUE_FOR_CODE = "def check(output):\n    return output.startswith('def ')\n"
+STRICT = (
+    "def check(output):\n    ns = {}\n    exec(output, ns)\n    return ns['add'](2, 3) == 5\n"
+)
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_both_sides_share_one_checker(explicit):
+    """The first checker fails the tailored canary; neither side may keep it."""
+    def meta(source):
+        return VerifierMeta(2, source, None, False, cost_usd=0.25)
+
+    def synth(task, *, regenerate=False, **kw):
+        return meta(STRICT if regenerate else ALWAYS_TRUE_FOR_CODE)
+
+    def wrong(task, config, **kw):
+        return "def add(a, b):\n    return a - b\n", 0.0
+
+    result = compare(
+        Task(prompt="implement add(a, b)"), trials=6, target=0.5, single_shot=wrong,
+        nines_ports={"synthesizer": synth, "solver": wrong, "parallel": False},
+        checker=meta(ALWAYS_TRUE_FOR_CODE) if explicit else None,
+    )
+    ss, nines = result["single_shot"], result["nines"]
+    assert ss.verifiable == nines.verifiable == (not explicit)
+    assert not ss.target_met and not nines.target_met
+    assert nines.total_cost_usd == pytest.approx(0.5)
+
+
+def test_invalid_target_costs_nothing():
+    solver = FakeSolver()
+    with pytest.raises(ValueError):
+        compare(Task(prompt="x"), trials=3, target=1.1, single_shot=solver)
+    assert solver.calls == 0

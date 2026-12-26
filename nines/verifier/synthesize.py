@@ -60,9 +60,9 @@ def synthesize_with_cost(
 
     synthesize = synthesizer or _default_synthesize
     meta = synthesize(task, llm=llm)
-    if meta is None:
-        return None, "unverifiable: synthesis returned no checker", 0.0
-    cost = meta.cost_usd
+    cost = meta.cost_usd if meta else 0.0
+    if meta is None or not meta.source_code:
+        return None, "unverifiable: synthesis returned no checker", cost
 
     ok, detail = canary_ok(meta, task)
     if ok:
@@ -71,9 +71,9 @@ def synthesize_with_cost(
 
     # Regenerate once, then unverifiable.
     meta = synthesize(task, llm=llm, regenerate=True)
-    if meta is None:
+    cost += meta.cost_usd if meta else 0.0
+    if meta is None or not meta.source_code:
         return None, "canary failed: regeneration returned no checker", cost
-    cost += meta.cost_usd
 
     ok, detail = canary_ok(meta, task)
     if ok:

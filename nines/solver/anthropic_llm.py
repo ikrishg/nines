@@ -158,12 +158,9 @@ class AnthropicSynthesizer:
         text = "".join(
             getattr(block, "text", "") for block in msg.content if hasattr(block, "text")
         )
-        source = extract_checker_source(text)
-        if source is None:
-            return None
         return VerifierMeta(
             tier=2,
-            source_code=source,
+            source_code=extract_checker_source(text),  # None if there is none
             rubric=None,
             canary_passed=False,
             cost_usd=_message_cost("sonnet", msg),

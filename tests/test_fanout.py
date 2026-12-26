@@ -5,7 +5,7 @@ from tests.fakes import FakeSolver, FakeSynthesizer
 def test_five_attempts_have_distinct_configs():
     receipt = run(
         Task(prompt="implement add(a,b)"),
-        target=0.5,
+        target=0.3,
         budget=Budget(max_cost_usd=10.0, max_attempts=5),
         synthesizer=FakeSynthesizer.ok_checker(),
         solver=FakeSolver(pass_indices={0, 2, 4}),
@@ -23,7 +23,7 @@ def test_five_attempts_have_distinct_configs():
 def test_zero_passes_never_silent_success():
     receipt = run(
         Task(prompt="implement add(a,b)"),
-        target=0.5,
+        target=0.3,
         budget=Budget(max_cost_usd=10.0, max_attempts=3),
         synthesizer=FakeSynthesizer.ok_checker(),
         solver=FakeSolver(pass_indices=set()),
