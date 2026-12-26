@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Literal, overload
 
 from nines.types import Task, VerifierMeta
 from nines.verifier.canary import canary_ok
-from nines.verifier.preamble import wrap_checker_source
+from nines.verifier.preamble import extract_checker_source
 from nines.verifier.tiers import VerifierTier
+
+NO_CHECKER = "unverifiable: synthesis returned no checker"
 
 Synthesizer = Callable[..., VerifierMeta | None]
 
@@ -42,41 +45,43 @@ def synthesize_verifier(
     Returns None when the task is unverifiable or canary fails after retry.
     With return_detail=True, also returns a canary_detail string.
     """
+    meta, detail, _ = synthesize_with_cost(task, llm=llm, synthesizer=synthesizer)
+    return (meta, detail) if return_detail else meta
+
+
+def synthesize_with_cost(
+    task: Task,
+    *,
+    llm: Any = None,
+    synthesizer: Synthesizer | None = None,
+) -> tuple[VerifierMeta | None, str, float]:
+    """Return (checker or None, canary detail, USD spent on synthesis)."""
     if _looks_subjective(task):
         detail = "unverifiable: task appears subjective / not mechanically checkable"
-        return (None, detail) if return_detail else None
+        return None, detail, 0.0
 
-    if synthesizer is not None:
-        meta = synthesizer(task, llm=llm)
-    else:
-        meta = _default_synthesize(task, llm=llm)
-
-    if meta is None:
-        detail = "unverifiable: synthesis returned no checker"
-        return (None, detail) if return_detail else None
+    synthesize = synthesizer or _default_synthesize
+    meta = synthesize(task, llm=llm)
+    cost = meta.cost_usd if meta else 0.0
+    if meta is None or not meta.source_code:
+        return None, NO_CHECKER, cost
 
     ok, detail = canary_ok(meta, task)
     if ok:
         meta.canary_passed = True
-        return (meta, detail) if return_detail else meta
+        return meta, detail, cost
 
     # Regenerate once, then unverifiable.
-    if synthesizer is not None:
-        meta = synthesizer(task, llm=llm, regenerate=True)
-    else:
-        meta = _default_synthesize(task, llm=llm, regenerate=True)
-
-    if meta is None:
-        detail = "canary failed: regeneration returned no checker"
-        return (None, detail) if return_detail else None
+    meta = synthesize(task, llm=llm, regenerate=True)
+    cost += meta.cost_usd if meta else 0.0
+    if meta is None or not meta.source_code:
+        return None, "canary failed: regeneration returned no checker", cost
 
     ok, detail = canary_ok(meta, task)
     if ok:
         meta.canary_passed = True
-        detail = detail + " after regenerate"
-        return (meta, detail) if return_detail else meta
-
-    return (None, detail + " after retry") if return_detail else None
+        return meta, detail + " after regenerate", cost
+    return None, detail + " after retry", cost
 
 
 def _default_synthesize(
@@ -105,9 +110,9 @@ def _default_synthesize(
             "known-good). Emit a stricter, correct check with concrete examples."
         )
     text = llm(prompt)
-    if not text or "def check" not in text:
+    if not text:
         return None
-    source = _extract_check_source(text)
+    source = extract_checker_source(text)
     if not source:
         return None
     tier = VerifierTier.DETERMINISTIC
@@ -121,19 +126,6 @@ def _default_synthesize(
         rubric=None,
         canary_passed=False,
     )
-
-
-def _extract_check_source(text: str) -> str | None:
-    if "UNSUPPORTED" in text and "def check" not in text:
-        return None
-    start = text.find("def check")
-    if start < 0:
-        return None
-    source = text[start:].strip()
-    fence = "`" * 3
-    if source.endswith(fence):
-        source = source[: -len(fence)].rstrip()
-    return wrap_checker_source(source) if source else None
 
 
 _SUBJECTIVE_MARKERS = (
@@ -152,4 +144,5 @@ _SUBJECTIVE_MARKERS = (
 
 def _looks_subjective(task: Task) -> bool:
     text = f"{task.prompt} {task.context or ''}".lower()
-    return any(m in text for m in _SUBJECTIVE_MARKERS)
+    # Whole words: "history" is not a story.
+    return re.search(rf"\b({'|'.join(_SUBJECTIVE_MARKERS)})s?\b", text) is not None

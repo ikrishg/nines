@@ -11,7 +11,7 @@ def main() -> None:
     task = Task(prompt="implement add(a, b) that returns a + b")
     receipt = run(
         task,
-        target=0.5,
+        target=0.4,
         budget=Budget(max_cost_usd=1.0, max_attempts=5),
         synthesizer=FakeSynthesizer.ok_checker(),
         solver=FakeSolver(pass_indices={0, 2, 4}),

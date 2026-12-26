@@ -8,11 +8,12 @@ Only claims that map to real code. Mocks in `tests/fakes.py` and the demo `_Echo
 | Independent verifier synthesis from task alone | `nines/verifier/synthesize.py` |
 | Canary rejects checkers that pass known-bad output | `nines/verifier/canary.py` |
 | `checker_validated` / `canary_detail` on every Receipt | `nines/types.py`, `nines/run.py` |
-| Unreachable Wilson target refused without spend | `nines/stats/wilson.py` `max_achievable_lower_bound`, `nines/run.py` |
+| Unreachable target refused without spend | `nines/stats/bound.py` `best_possible_bound`, `nines/run.py` |
 | Unverifiable / subjective short-circuit (no solver spend) | `nines/run.py`, `nines/verifier/synthesize.py` |
 | Diverse fan-out (model × effort × framing) | `nines/solver/diverse.py` |
 | Checker gates every candidate (output only) | `nines/verifier/execute.py` |
-| Wilson lower bound gates `target_met` | `nines/stats/wilson.py` |
+| Lower bound valid under repeated checks gates `target_met` | `nines/stats/bound.py` |
+| 95% Wilson interval reported for reading | `nines/stats/wilson.py` |
 | Escalation until target or budget | `nines/run.py` |
 | Zero passes ⇒ no silent best-guess | `nines/run.py` (`best_output is None`) |
 | Bare `run` defaults to Anthropic when key set | `nines/run.py` |
@@ -33,4 +34,4 @@ Only claims that map to real code. Mocks in `tests/fakes.py` and the demo `_Echo
 
 - Subjective tasks (poem/essay/…) short-circuit as unverifiable by heuristic markers.
 - Live checker quality depends on Claude; canary + one regenerate is the honesty gate.
-- `target` above the best Wilson lower bound for `max_attempts` is refused immediately.
+- `target` above the best possible lower bound for `max_attempts` is refused immediately.

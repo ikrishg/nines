@@ -6,13 +6,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from .cost import accumulate, remaining
 from .solver.call import MAX_WORKERS, solve_once
 from .solver.diverse import diversity_configs
-from .stats.wilson import max_achievable_lower_bound
-from .stats.wilson import target_met as wilson_target_met
+from .stats.bound import best_possible_bound, check_target, lower_bound
 from .stats.wilson import wilson_interval
 from .types import Attempt, Budget, Receipt, Task
 from .verifier.execute import check_output_detailed
-from .verifier.synthesize import synthesize_verifier
+from .verifier.synthesize import synthesize_with_cost
 from .verifier.tiers import VerifierTier
+
+# Attempt limit when the budget sets none.
+OPEN_ENDED_CAP = 5000
+# With no attempt limit set, give up after this many failed calls in a row.
+OUTAGE_CALLS = 20
 
 
 def run(
@@ -22,8 +26,9 @@ def run(
     budget: Budget | None = None,
     **ports,
 ) -> Receipt:
+    check_target(target)
     t = task if isinstance(task, Task) else Task(prompt=task)
-    b = budget or Budget(max_cost_usd=5.0, max_attempts=8)
+    b = budget or Budget(max_cost_usd=5.0, max_attempts=40)
 
     synthesizer = ports.get("synthesizer")
     llm = ports.get("llm")
@@ -55,7 +60,11 @@ def run(
                 canary_detail="skipped: empty models",
             )
 
-    cap = max_achievable_lower_bound(b.max_attempts)
+    first_batch = max(1, initial_batch)
+    max_attempts = OPEN_ENDED_CAP if b.max_attempts is None else b.max_attempts
+    if not escalate:
+        max_attempts = min(first_batch, max_attempts)
+    cap = best_possible_bound(max_attempts)
     if target > cap:
         return Receipt(
             task=t,
@@ -71,8 +80,8 @@ def run(
             total_cost_usd=0.0,
             best_output=None,
             detail=(
-                f"unreachable: target {target} exceeds best Wilson lower bound "
-                f"{cap:.4f} for max_attempts={b.max_attempts}"
+                f"unreachable: target {target} exceeds the best possible lower bound "
+                f"{cap:.4f} for {max_attempts} attempts, all passing"
             ),
             checker_validated=False,
             canary_detail="skipped: unreachable target",
@@ -90,8 +99,8 @@ def run(
         synthesizer = AnthropicSynthesizer()
         solver = AnthropicSolver()
 
-    meta, canary_detail = synthesize_verifier(
-        t, llm=llm, synthesizer=synthesizer, return_detail=True
+    meta, canary_detail, checker_cost = synthesize_with_cost(
+        t, llm=llm, synthesizer=synthesizer
     )
 
     if meta is None:
@@ -106,7 +115,7 @@ def run(
             wilson_low=None,
             wilson_high=None,
             confidence="high",
-            total_cost_usd=0.0,
+            total_cost_usd=checker_cost,
             best_output=None,
             detail=canary_detail
             or "unverifiable: no usable checker after synthesis/canary",
@@ -117,9 +126,8 @@ def run(
     confidence = "low" if meta.tier == int(VerifierTier.LLM_RUBRIC) else "high"
     attempts: list[Attempt] = []
     passes = 0
-    total_cost = 0.0
+    total_cost = checker_cost
     best_output: str | None = None
-    max_attempts = b.max_attempts if b.max_attempts is not None else 10**9
     wilson_low: float | None = None
     wilson_high: float | None = None
     met = False
@@ -135,8 +143,8 @@ def run(
                 output=None,
                 passed=False,
                 cost_usd=0.0,
-                error=str(exc),
-                fail_reason=str(exc),
+                error=str(exc) or type(exc).__name__,
+                fail_reason=str(exc) or type(exc).__name__,
             )
         ok, reason = check_output_detailed(meta, output)
         return Attempt(
@@ -148,15 +156,22 @@ def run(
             fail_reason=None if ok else reason,
         )
 
-    batch_size = max(1, initial_batch)
-    while True:
-        room = max_attempts - len(attempts)
-        if room <= 0 or remaining(b.max_cost_usd, total_cost) <= 0:
+    bound = 0.0
+    calls_failed_in_a_row = 0
+    outage = False
+    batch_size = first_batch
+    while len(attempts) < max_attempts:
+        left = remaining(b.max_cost_usd, total_cost)
+        if left <= 1e-9:  # float dust, not money
             break
-        before = len(attempts)
-        configs = diversity_configs(
-            min(batch_size, room), start=len(attempts), models=models
-        )
+        batch_size = min(batch_size, max_attempts - len(attempts))
+        # The first batch reveals the price; later ones are sized to what is left.
+        solver_cost = total_cost - checker_cost
+        if solver_cost > 0:
+            affordable = left / (solver_cost / len(attempts)) + 1e-9
+            if affordable < batch_size:
+                batch_size = max(1, int(affordable))
+        configs = diversity_configs(batch_size, start=len(attempts), models=models)
         if not configs:
             break
 
@@ -174,8 +189,6 @@ def run(
             batch_attempts = [_solve_one(cfg) for cfg in configs]
 
         for attempt in batch_attempts:
-            if len(attempts) >= max_attempts:
-                break
             total_cost = accumulate(total_cost, attempt.cost_usd)
             attempts.append(attempt)
             if attempt.passed:
@@ -184,40 +197,36 @@ def run(
                     best_output = attempt.output
             if on_attempt is not None:
                 on_attempt(attempt)
+            if attempt.output is None:
+                calls_failed_in_a_row += 1
+            else:
+                calls_failed_in_a_row = 0
 
         trials = len(attempts)
-        if trials == before:
+        wilson_low, wilson_high = wilson_interval(passes, trials)
+        bound = lower_bound(passes, trials)
+        met = bound >= target
+        outage = b.max_attempts is None and calls_failed_in_a_row >= OUTAGE_CALLS
+        if met or outage:
             break
-
-        if trials > 0:
-            wilson_low, wilson_high = wilson_interval(passes, trials)
-            met = wilson_target_met(passes, trials, target)
-        else:
-            met = False
-
-        if met:
-            break
-
-        budget_exhausted = (
-            trials >= max_attempts or remaining(b.max_cost_usd, total_cost) <= 0
-        )
-        if not escalate or budget_exhausted:
-            break
-
-        next_size = max(batch_size * 2, batch_size + 1)
-        batch_size = min(next_size, max_attempts - trials)
-        if batch_size <= 0:
-            break
+        batch_size *= 2
 
     trials = len(attempts)
-    if passes == 0:
+    if outage:
+        detail = (
+            f"stopped: the last {calls_failed_in_a_row} solver calls failed "
+            f"({attempts[-1].error})"
+        )
+    elif attempts and all(a.output is None for a in attempts):
+        detail = f"every solver call failed ({attempts[-1].error})"
+    elif passes == 0:
         detail = "zero passing candidates; refusing silent best-guess"
     elif met:
-        detail = "target met via Wilson lower bound"
+        detail = f"target met: lower bound {bound:.4f} >= {target}"
     elif not escalate:
-        detail = "fixed batch complete; Wilson lower bound did not clear target"
+        detail = "fixed batch complete; lower bound did not clear target"
     else:
-        detail = "budget exhausted before Wilson lower bound cleared target"
+        detail = "budget exhausted before the lower bound cleared target"
 
     return Receipt(
         task=t,
@@ -235,6 +244,7 @@ def run(
         detail=detail,
         checker_validated=checker_validated,
         canary_detail=canary_ok_detail,
+        lower_bound=bound if attempts else None,
     )
 
 

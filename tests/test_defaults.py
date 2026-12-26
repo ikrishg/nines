@@ -20,7 +20,7 @@ def test_defaults_use_anthropic_when_key_set(monkeypatch):
     monkeypatch.setattr("nines.solver.anthropic_llm.AnthropicSolver", lambda: V())
     r = run(
         Task(prompt="implement add"),
-        target=0.55,
+        target=0.4,
         budget=Budget(max_cost_usd=1.0, max_attempts=5),
         initial_batch=5,
         escalate=False,

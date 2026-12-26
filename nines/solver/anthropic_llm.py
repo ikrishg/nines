@@ -5,25 +5,40 @@ from typing import Any
 
 from nines.solver.call import RateLimitError
 from nines.types import Task, VerifierMeta
-from nines.verifier.preamble import wrap_checker_source
+from nines.verifier.preamble import extract_checker_source
 
 _MODEL_MAP = {
     "haiku": "claude-haiku-4-5-20251001",
-    "sonnet": "claude-sonnet-4-5-20250929",
+    "sonnet": "claude-sonnet-5-5",
     "opus": "claude-opus-4-6",
 }
 
 # Approximate USD per token (input, output). Not a billing API.
 _RATE_USD = {
     "haiku": (1e-6, 5e-6),
-    "sonnet": (3e-6, 15e-6),
-    "opus": (15e-6, 75e-6),
+    "sonnet": (2e-6, 10e-6),
+    "opus": (5e-6, 25e-6),
 }
+
+# Haiku 4.5 rejects the effort parameter.
+_EFFORT_MODELS = {"sonnet", "opus"}
+
+# Thinking tokens count towards this, so leave room beyond the answer itself.
+_MAX_TOKENS = 16000
 
 
 def _estimate_cost(alias: str, in_tok: int, out_tok: int) -> float:
     inn, out = _RATE_USD.get(alias, _RATE_USD["sonnet"])
     return in_tok * inn + out_tok * out
+
+
+def _message_cost(alias: str, msg: Any) -> float:
+    usage = getattr(msg, "usage", None)
+    return _estimate_cost(
+        alias,
+        getattr(usage, "input_tokens", 0) or 0,
+        getattr(usage, "output_tokens", 0) or 0,
+    )
 
 
 def strip_code_fences(text: str) -> str:
@@ -65,7 +80,12 @@ class AnthropicSolver:
 
     def __call__(self, task: Task, config: dict, **kwargs) -> tuple[str, float]:
         client = self._client or _client()
-        model = _MODEL_MAP.get(config.get("model", "sonnet"), _MODEL_MAP["sonnet"])
+        alias = config.get("model", "sonnet")
+        if alias not in _MODEL_MAP:
+            raise ValueError(f"unknown model {alias!r}; use {', '.join(_MODEL_MAP)}")
+        extra: dict[str, Any] = {}
+        if alias in _EFFORT_MODELS and config.get("effort"):
+            extra["output_config"] = {"effort": config["effort"]}
         framing = config.get("framing", "direct")
         prompt = task.prompt
         if task.context:
@@ -80,9 +100,10 @@ class AnthropicSolver:
         )
         try:
             msg = client.messages.create(
-                model=model,
-                max_tokens=1024,
+                model=_MODEL_MAP[alias],
+                max_tokens=_MAX_TOKENS,
                 messages=[{"role": "user", "content": prompt}],
+                **extra,
             )
         except Exception as exc:  # noqa: BLE001
             _unwrap_rate_limit(exc)
@@ -91,12 +112,7 @@ class AnthropicSolver:
             getattr(block, "text", "") for block in msg.content if hasattr(block, "text")
         )
         text = strip_code_fences(text)
-        usage = getattr(msg, "usage", None)
-        in_tok = getattr(usage, "input_tokens", 0) or 0
-        out_tok = getattr(usage, "output_tokens", 0) or 0
-        alias = config.get("model", "sonnet")
-        cost = _estimate_cost(alias, in_tok, out_tok)
-        return text, cost
+        return text, _message_cost(alias, msg)
 
 
 class AnthropicSynthesizer:
@@ -119,7 +135,7 @@ class AnthropicSynthesizer:
             "- MUST reject empty output, syntax errors, missing function, "
             "identity/no-op wrong answers, and off-by-one bugs\n"
             "- Do NOT solve the task yourself\n"
-            "- Return ONLY the function source starting at def check\n\n"
+            "- Return ONLY Python source: any imports, then def check\n\n"
             f"Task:\n{task.prompt}"
         )
         if task.context:
@@ -133,7 +149,7 @@ class AnthropicSynthesizer:
         try:
             msg = client.messages.create(
                 model=_MODEL_MAP["sonnet"],
-                max_tokens=1024,
+                max_tokens=_MAX_TOKENS,
                 messages=[{"role": "user", "content": prompt}],
             )
         except Exception as exc:  # noqa: BLE001
@@ -142,17 +158,10 @@ class AnthropicSynthesizer:
         text = "".join(
             getattr(block, "text", "") for block in msg.content if hasattr(block, "text")
         )
-        text = strip_code_fences(text)
-        if "UNSUPPORTED" in text and "def check" not in text:
-            return None
-        if "def check" not in text:
-            return None
-        start = text.find("def check")
-        source = text[start:].strip()
-        source = wrap_checker_source(source)
         return VerifierMeta(
             tier=2,
-            source_code=source,
+            source_code=extract_checker_source(text),  # None if there is none
             rubric=None,
             canary_passed=False,
+            cost_usd=_message_cost("sonnet", msg),
         )

@@ -3,13 +3,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any, Callable
 
 from nines import Budget, Receipt, Task, run
 from nines.types import Attempt, VerifierMeta
-from nines.verifier.canary import canary_rejects
+from nines.stats.bound import check_target, lower_bound
 from nines.verifier.execute import check_output
+from nines.verifier.synthesize import NO_CHECKER, synthesize_with_cost
 
 Solver = Callable[..., tuple[str, float]]
 
@@ -26,16 +27,22 @@ def compare(
     checker: VerifierMeta | None = None,
 ) -> dict[str, Any]:
     """Run single-shot and Nines over the same trial count."""
+    check_target(target)  # before anything is spent
     ports = dict(nines_ports or {})
     b = budget or Budget(max_cost_usd=5.0, max_attempts=trials)
 
     # Single-shot path: N independent solves gated by the same checker when available.
-    synth = ports.get("synthesizer")
-    meta = checker
-    if meta is None and synth is not None:
-        meta = synth(task)
-        if meta is not None and not canary_rejects(meta):
-            meta = None
+    # Settle on one checker first, so both sides are judged by the same one.
+    synth = ports.get("synthesizer") if checker is None else (lambda t, **kw: checker)
+    meta, checker_detail, checker_cost = None, None, 0.0
+    if synth is not None:
+        meta, checker_detail, checker_cost = synthesize_with_cost(task, synthesizer=synth)
+        if checker is not None:
+            checker_cost = 0.0  # supplied, not bought here
+        # Paid for already, so run() must not count it again.
+        shared = None if meta is None else replace(meta, cost_usd=0.0)
+        ports["synthesizer"] = lambda t, **kw: shared
+        b = replace(b, max_cost_usd=b.max_cost_usd - checker_cost)
 
     ss_passes = 0
     ss_attempts: list[Attempt] = []
@@ -87,16 +94,19 @@ def compare(
         budget=b,
         **ports,
     )
+    nines_receipt.total_cost_usd += checker_cost
+    if checker_detail and nines_receipt.detail == NO_CHECKER:
+        nines_receipt.detail = nines_receipt.canary_detail = checker_detail
 
-    from nines.stats.wilson import target_met as wilson_target_met
     from nines.stats.wilson import wilson_interval
 
     ss_trials = len(ss_attempts)
-    ss_low = ss_high = None
+    ss_low = ss_high = ss_bound = None
     ss_met = False
     if ss_trials > 0 and meta is not None:
         ss_low, ss_high = wilson_interval(ss_passes, ss_trials)
-        ss_met = wilson_target_met(ss_passes, ss_trials, target)
+        ss_bound = lower_bound(ss_passes, ss_trials)
+        ss_met = ss_bound >= target
 
     ss_detail = "single-shot baseline"
     if meta is None:
@@ -122,6 +132,7 @@ def compare(
             if meta is not None
             else "no checker (soft-pass)"
         ),
+        lower_bound=ss_bound,
     )
 
     return {
@@ -139,6 +150,7 @@ def _print_summary(result: dict[str, Any]) -> None:
     ni: Receipt = result["nines"]
     ss_rate = (ss.passes / ss.trials * 100) if ss.trials else 0.0
     wilson = (
+        f"lower bound {ni.lower_bound:.2f}, "
         f"Wilson [{ni.wilson_low:.2f}, {ni.wilson_high:.2f}]"
         if ni.wilson_low is not None and ni.wilson_high is not None
         else "Wilson n/a"

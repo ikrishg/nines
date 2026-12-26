@@ -67,6 +67,7 @@ def _print_receipt(label: str, receipt, elapsed: float) -> None:
                 "target_met": receipt.target_met,
                 "passes": receipt.passes,
                 "trials": receipt.trials,
+                "lower_bound": receipt.lower_bound,
                 "wilson": wilson,
                 "total_cost_usd": round(receipt.total_cost_usd, 4),
                 "detail": receipt.detail,

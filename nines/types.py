@@ -32,6 +32,7 @@ class VerifierMeta:
     source_code: str | None
     rubric: str | None
     canary_passed: bool
+    cost_usd: float = 0.0
 
 
 @dataclass
@@ -51,3 +52,6 @@ class Receipt:
     detail: str | None = None
     checker_validated: bool = False
     canary_detail: str | None = None
+    # What target_met compares with target. wilson_low/high describe the same
+    # record as if it had been looked at once, so they are narrower.
+    lower_bound: float | None = None

@@ -17,7 +17,7 @@ def main() -> int:
         "demo.compare",
         "--fallback",
         "--trials",
-        "3",
+        "10",
         "--target",
         "0.5",
         "--budget",

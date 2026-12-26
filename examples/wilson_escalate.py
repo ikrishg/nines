@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show Wilson gating: higher targets force more attempts."""
+"""Show lower-bound gating: higher targets force more attempts."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def main() -> None:
         print(
             f"target={target:.2f}  trials={receipt.trials:2d}  "
             f"passes={receipt.passes:2d}  "
-            f"wilson_low={receipt.wilson_low!s:>8}  "
+            f"lower_bound={receipt.lower_bound!s:>8}  "
             f"target_met={receipt.target_met}  "
             f"detail={receipt.detail}"
         )
