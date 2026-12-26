@@ -8,6 +8,8 @@ from nines.verifier.canary import canary_ok
 from nines.verifier.preamble import extract_checker_source
 from nines.verifier.tiers import VerifierTier
 
+NO_CHECKER = "unverifiable: synthesis returned no checker"
+
 Synthesizer = Callable[..., VerifierMeta | None]
 
 
@@ -62,7 +64,7 @@ def synthesize_with_cost(
     meta = synthesize(task, llm=llm)
     cost = meta.cost_usd if meta else 0.0
     if meta is None or not meta.source_code:
-        return None, "unverifiable: synthesis returned no checker", cost
+        return None, NO_CHECKER, cost
 
     ok, detail = canary_ok(meta, task)
     if ok:

@@ -37,11 +37,11 @@ def test_higher_target_spends_more_attempts():
 def test_budget_exhaustion_flags_target_not_met():
     receipt = run(
         Task(prompt="implement add(a,b)"),
-        target=0.99,
+        target=0.1,
         budget=Budget(max_cost_usd=0.01, max_attempts=2),
         synthesizer=FakeSynthesizer.ok_checker(),
-        solver=FakeSolver(always_pass=True, cost_usd=0.01),
+        solver=FakeSolver(cost_usd=0.01),
         initial_batch=5,
     )
     assert receipt.target_met is False
-    assert receipt.trials <= 2
+    assert receipt.trials == 2

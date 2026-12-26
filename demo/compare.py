@@ -3,14 +3,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any, Callable
 
 from nines import Budget, Receipt, Task, run
 from nines.types import Attempt, VerifierMeta
 from nines.stats.bound import check_target, lower_bound
 from nines.verifier.execute import check_output
-from nines.verifier.synthesize import synthesize_with_cost
+from nines.verifier.synthesize import NO_CHECKER, synthesize_with_cost
 
 Solver = Callable[..., tuple[str, float]]
 
@@ -37,9 +37,12 @@ def compare(
     meta, checker_detail, checker_cost = None, None, 0.0
     if synth is not None:
         meta, checker_detail, checker_cost = synthesize_with_cost(task, synthesizer=synth)
-        if meta is not None:
-            meta.cost_usd = checker_cost
-        ports["synthesizer"] = lambda t, **kw: meta
+        if checker is not None:
+            checker_cost = 0.0  # supplied, not bought here
+        # Paid for already, so run() must not count it again.
+        shared = None if meta is None else replace(meta, cost_usd=0.0)
+        ports["synthesizer"] = lambda t, **kw: shared
+        b = replace(b, max_cost_usd=b.max_cost_usd - checker_cost)
 
     ss_passes = 0
     ss_attempts: list[Attempt] = []
@@ -91,9 +94,9 @@ def compare(
         budget=b,
         **ports,
     )
-    if meta is None and (nines_receipt.detail or "").startswith("unverifiable: synth"):
+    nines_receipt.total_cost_usd += checker_cost
+    if checker_detail and nines_receipt.detail == NO_CHECKER:
         nines_receipt.detail = nines_receipt.canary_detail = checker_detail
-        nines_receipt.total_cost_usd = checker_cost
 
     from nines.stats.wilson import wilson_interval
 

@@ -138,3 +138,13 @@ def test_checker_cost_survives_a_failed_synthesis():
     r = run(Task(prompt="x"), target=0.5, budget=Budget(5.0, 8),
             synthesizer=synth, solver=FakeSolver())
     assert r.verifiable is False and r.total_cost_usd == pytest.approx(0.012)
+
+
+def test_extract_skips_prose_that_quotes_the_signature():
+    source = extract_checker_source(f"Here is `def check(output)`:\nimport re\n{CHECK}")
+    assert "import re" in source and check_output(meta(source), "PASS")
+
+
+@pytest.mark.parametrize("reply", ["# def check(output)\n", "I would write def check(output)."])
+def test_extract_without_a_real_check_is_none(reply):
+    assert extract_checker_source(reply) is None

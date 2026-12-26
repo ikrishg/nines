@@ -48,8 +48,8 @@ These runs predate three changes, and have not been re-run. The bound is now str
 ### Technical spine (why this isn’t vibes)
 
 - **A bound you can check as often as you like.** Nines looks at the results after every batch and stops as soon as they are good enough. An ordinary 95% interval, Wilson included, assumes one look; used this way at 0.70 with 100 attempts, it lets a solver that is only just at the target through 7.7% of the time instead of 2.5%. `lower_bound` is a [confidence sequence](nines/stats/bound.py), which holds at every sample size at once. It costs more attempts.
-- **What is guaranteed.** If attempts pass independently, each with the same chance *p*, then the probability that a run ever reports `target_met` for a target above *p* is at most 2.5%. That holds for any batch size, budget or stopping point.
-- **What is not.** Mixing models breaks the "same chance" assumption. In the six two- and three-model mixes we calculated, the error stayed under 2.5% over 300 attempts, but that is not a proof. Failed API calls count as failed attempts. If you re-run until you get a yes, the 2.5% applies to each run, not to all of them together.
+- **What is guaranteed.** Say each attempt has its own chance of passing, and those chances never average more than the target. Then a run reports `target_met` at most 2.5% of the time, whatever the batch size, budget or stopping point, and also when models are mixed. The proof is in the [module docstring](nines/stats/bound.py). It assumes attempts do not influence each other.
+- **What is not.** The bound describes the average of the mix, not each model in it. Failed API calls count as failed attempts. If you re-run until you get a yes, the 2.5% applies to each run, not to all of them together.
 - **Wilson for reading, not deciding.** `wilson_low` and `wilson_high` give the usual 95% interval for the final record.
 - **Canary / mutation check.** Before trusting a checker, run a known-bad candidate (and known-good when we have one). A checker that accepts garbage is discarded — the degenerate case “passes everything because it checks nothing.”
 - **Honest scope.** We measure **checker-pass rate**, not ground-truth correctness. If the verifier is wrong, the receipt is wrong (Stroebl et al.–style caveat). Canary reduces that risk; it does not erase it. Only a few demo functions have a tailored known-bad answer; other tasks get junk text, which catches checkers that accept anything but not subtly wrong ones.
@@ -82,7 +82,7 @@ python -m demo.compare --fallback --trials 25 --target 0.7
 
 - Target above the best possible lower bound for `max_attempts` → immediate unreachable refuse.  
 - `max_cost_usd` is checked between batches. The first batch always runs in full; later ones are sized from the average cost so far, so the total can overshoot slightly.
-- With no `max_attempts`, a run stops at 5,000 attempts, or after about 20 failed API calls in a row.
+- With no `max_attempts`, a run stops at 5,000 attempts, or at the end of a batch when the latest 20 or more API calls all failed.
 - Haiku 4.5 does not support the `effort` setting, so it varies by framing only.
 - Subjective tasks → `verifiable=False`, no solver spend.  
 - Subprocess sandbox is **not** multi-tenant isolation.  

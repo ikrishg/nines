@@ -23,7 +23,7 @@ def test_five_attempts_have_distinct_configs():
 def test_zero_passes_never_silent_success():
     receipt = run(
         Task(prompt="implement add(a,b)"),
-        target=0.3,
+        target=0.2,
         budget=Budget(max_cost_usd=10.0, max_attempts=3),
         synthesizer=FakeSynthesizer.ok_checker(),
         solver=FakeSolver(pass_indices=set()),
@@ -31,7 +31,7 @@ def test_zero_passes_never_silent_success():
         escalate=False,
         parallel=False,
     )
-    assert receipt.passes == 0
+    assert receipt.trials == 3 and receipt.passes == 0
     assert receipt.target_met is False
     assert receipt.best_output is None
     assert receipt.detail

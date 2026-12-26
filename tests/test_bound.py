@@ -17,9 +17,15 @@ def go(target, budget, solver, **kw):
 
 
 def ever_clears(bound, p, checks, trials):
-    """Exact chance that bound(passes, n) >= p at any check, at true rate p."""
+    """Exact chance that bound(passes, n) >= p at any check, at true rate p.
+
+    A tuple p is a cycle of models with those rates, tested against its mean.
+    """
+    mix = p if isinstance(p, tuple) else (p,)
+    target = sum(mix) / len(mix)
     dist, cleared = {0: 1.0}, 0.0
     for n in range(1, trials + 1):
+        p = mix[(n - 1) % len(mix)]
         nxt = {}
         for passes, prob in dist.items():
             nxt[passes + 1] = nxt.get(passes + 1, 0.0) + prob * p
@@ -27,7 +33,7 @@ def ever_clears(bound, p, checks, trials):
         if n in checks:
             # Clearing is monotone in passes, so stop at the first that does not.
             for passes in sorted(nxt, reverse=True):
-                if bound(passes, n) < p:
+                if bound(passes, n) < target:
                     break
                 cleared += nxt.pop(passes)
         dist = nxt
@@ -38,6 +44,11 @@ def ever_clears(bound, p, checks, trials):
 def test_checking_after_every_attempt_keeps_the_error_under_alpha(p):
     """Covers every batch schedule and budget cut-off, since all check a subset."""
     assert ever_clears(lower_bound, p, range(1, 301), 300) <= ALPHA
+
+
+@pytest.mark.parametrize("mix", [(0.65, 0.75), (0.5, 0.9), (0.4, 0.99, 0.99), (0.6, 0.7, 0.8)])
+def test_the_same_holds_for_mixed_models(mix):
+    assert ever_clears(lower_bound, mix, range(1, 301), 300) <= ALPHA
 
 
 def test_plain_wilson_breaks_that_promise():

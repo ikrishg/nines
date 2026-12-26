@@ -10,7 +10,7 @@ def test_compare_returns_both_paths():
     result = compare(
         Task(prompt="add"),
         trials=6,
-        target=0.5,
+        target=0.4,
         single_shot=FakeSolver(pass_indices={0}),
         nines_ports={
             "synthesizer": FakeSynthesizer.ok_checker(),
@@ -48,14 +48,14 @@ def test_both_sides_share_one_checker(explicit):
         return "def add(a, b):\n    return a - b\n", 0.0
 
     result = compare(
-        Task(prompt="implement add(a, b)"), trials=6, target=0.5, single_shot=wrong,
+        Task(prompt="implement add(a, b)"), trials=6, target=0.4, single_shot=wrong,
         nines_ports={"synthesizer": synth, "solver": wrong, "parallel": False},
         checker=meta(ALWAYS_TRUE_FOR_CODE) if explicit else None,
     )
     ss, nines = result["single_shot"], result["nines"]
     assert ss.verifiable == nines.verifiable == (not explicit)
     assert not ss.target_met and not nines.target_met
-    assert nines.total_cost_usd == pytest.approx(0.5)
+    assert nines.total_cost_usd == pytest.approx(0.0 if explicit else 0.5)
 
 
 def test_invalid_target_costs_nothing():
@@ -63,3 +63,20 @@ def test_invalid_target_costs_nothing():
     with pytest.raises(ValueError):
         compare(Task(prompt="x"), trials=3, target=1.1, single_shot=solver)
     assert solver.calls == 0
+
+
+def test_checker_cost_is_kept_when_nines_refuses_the_target():
+    checker = VerifierMeta(2, STRICT, None, False, cost_usd=0.25)
+    result = compare(
+        Task(prompt="implement add(a, b)"), trials=2, target=0.9,
+        single_shot=FakeSolver(), nines_ports={"synthesizer": lambda t, **kw: checker},
+    )
+    assert "unreachable" in result["nines"].detail
+    assert result["nines"].total_cost_usd == pytest.approx(0.25)
+    assert checker.cost_usd == 0.25
+
+
+def test_refusal_reason_survives_without_a_synthesizer(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    result = compare(Task(prompt="x"), trials=8, target=0.4, single_shot=FakeSolver())
+    assert "no checker" in result["nines"].detail

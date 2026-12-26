@@ -45,15 +45,19 @@ def extract_checker_source(text: str) -> str | None:
     if "def check" not in code:
         return None
     lines = code.splitlines()
-    check_at = next(i for i, line in enumerate(lines) if "def check" in line)
     # Start at the first line from which the rest is Python, skipping any prose.
-    for i in range(check_at + 1):
+    for i in range(len(lines)):
         source = "\n".join(lines[i:])
         try:
-            first = ast.parse(source).body[0]
+            body = ast.parse(source).body
         except SyntaxError:
             continue
         # A one-word line such as "Checker" parses, but is prose.
-        if not (isinstance(first, ast.Expr) and isinstance(first.value, ast.Name)):
+        prose = body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Name)
+        if not prose and any(
+            isinstance(node, ast.FunctionDef) and node.name == "check" for node in body
+        ):
             return wrap_checker_source(source)
-    return wrap_checker_source("\n".join(lines[check_at:]))
+    # Broken code still goes to the canary, which rejects it and asks again.
+    start = re.search(r"^def check\b", code, re.M)
+    return wrap_checker_source(code[start.start() :]) if start else None
